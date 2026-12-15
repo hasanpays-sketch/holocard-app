@@ -792,8 +792,10 @@ async function faceCrop(work, pl, ts) {
 
 /** plays a clip silently and records its sound: works for files the browser can't decode directly */
 async function captureAudio(blob, maxSec) {
-  const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); await ac.resume().catch(() => {});
-  const v = document.createElement("video"); v.playsInline = true; v.setAttribute("playsinline", ""); v.src = URL.createObjectURL(blob);
+  const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC();
+  await Promise.race([ac.resume().catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+  if (ac.state !== "running") { ac.close && ac.close(); throw new Error("audio blocked"); }
+  const v = document.createElement("video"); v.preload = "auto"; v.playsInline = true; v.setAttribute("playsinline", ""); v.src = URL.createObjectURL(blob);
   try {
     await waitEvent(v, "loadeddata", 15000);
     const dest = ac.createMediaStreamDestination(); ac.createMediaElementSource(v).connect(dest); // not connected to the speakers
