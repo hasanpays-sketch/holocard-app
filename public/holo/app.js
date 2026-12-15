@@ -642,7 +642,7 @@ async function webCodecsWriter(w, h, bitrate) {
     add(canvas, t) {
       if (failed) throw failed;
       const ts = Math.round(t * 1e6); if (ts <= lastTs) return; lastTs = ts;
-      const f = new VideoFrame(canvas, {timestamp: ts});
+      const f = new VideoFrame(canvas, {timestamp: ts, duration: 33333});
       enc.encode(f, {keyFrame: n++ % 60 === 0}); f.close();
     },
     async finish() { await enc.flush(); enc.close(); if (failed) throw failed; muxer.finalize(); return new Blob([muxer.target.buffer], {type: "video/mp4"}); },
