@@ -15,6 +15,7 @@ export const LIMITS = {
 export const HF = {
   lookModel: "xai/grok-imagine-image-2.0",
   videoModel: "bytedance/seedance-2.5/reference-to-video",
+  motionModel: "higgsfield/genjutsu/motion-transfer/v1.0", // character avatar copies the customer's own recorded movement
   videoResolution: "720p" as "480p" | "720p" | "1080p",
   idleSeconds: 10,
 };
@@ -43,9 +44,19 @@ export const PROMPTS = {
     `Same person, same full-body framing, same ${SCREEN}, same locked-off static camera as the reference video. The person answers a question by speaking the words in the reference audio with accurate lip-sync on every word, friendly and natural, with small hand gestures. Keep the face, body shape and size, and clothing identical to the reference.`,
 };
 
+export const LOOKS = ["holo", "real", "character"] as const;
+export type Look = (typeof LOOKS)[number];
+export const CHARACTER_PROMPTS = {
+  still:
+    `Turn the person in the reference photo into a high-quality stylised 3D animated character, like a modern animated feature film: smooth skin shading, slightly larger expressive eyes, soft studio lighting. Keep them clearly recognisable: same face shape, skin tone, hair style and colour, glasses, beard, age and gender; same clothes and colours; same body shape and size (do not slim or idealise). Same pose, same framing and the same position in the frame. ${SCREEN} filling the whole background, no props, no text.`,
+  motion:
+    `The 3D animated character copies the person's movement, head motion, expressions and mouth movement from the reference video exactly. Locked-off static camera, ${SCREEN} background, no cuts.`,
+};
+
 export type Tier = {
   tierId: string; name: string; price: number; mrp?: number; features: string;
   video: boolean; faq: boolean; nfc: boolean; highlight: boolean; sortOrder: number; active: boolean;
+  character?: boolean; // allows the AI 3D character avatar style
 };
 export type Outfit = {
   outfitId: string; label: string; promptMen: string; promptWomen: string; promptNeutral: string;
@@ -53,9 +64,9 @@ export type Outfit = {
 };
 
 export const DEFAULT_TIERS: Tier[] = [
-  { tierId: "basic", name: "Hologram card", price: 499, features: "Your hologram from one face photo\nYour real voice\nSave-contact, QR code, socials\nMP4 video for WhatsApp", video: false, faq: false, nfc: false, highlight: false, sortOrder: 1, active: true },
-  { tierId: "live", name: "Live hologram", price: 1499, features: "Everything in Hologram card\nMoves and talks like you (AI video)\nLip-synced greeting that points to Save contact\nReady within 24 hours", video: true, faq: false, nfc: false, highlight: true, sortOrder: 2, active: true },
-  { tierId: "pro", name: "Live + answers + NFC card", price: 2999, features: "Everything in Live hologram\n4 questions answered in your voice\nNFC tap card posted to you", video: true, faq: true, nfc: true, highlight: false, sortOrder: 3, active: true },
+  { tierId: "basic", name: "Hologram card", price: 499, features: "The real you, from your own video\nHologram or 3D natural style\nYour voice, Save contact, QR code, socials\nMP4 video for WhatsApp", video: false, faq: false, nfc: false, highlight: false, sortOrder: 1, active: true, character: false },
+  { tierId: "live", name: "Hologram + answers + 3D avatar", price: 1499, features: "Everything in Hologram card\n4 questions answered by you, on video\nOr turn yourself into a 3D character avatar\nCharacter ready within 24 hours", video: false, faq: true, nfc: false, highlight: true, sortOrder: 2, active: true, character: true },
+  { tierId: "pro", name: "Everything + NFC card", price: 2999, features: "Everything in Hologram + answers + 3D avatar\nNFC tap card posted to you: tap a phone to share", video: false, faq: true, nfc: true, highlight: false, sortOrder: 3, active: true, character: true },
 ];
 
 export const DEFAULT_OUTFITS: Outfit[] = [

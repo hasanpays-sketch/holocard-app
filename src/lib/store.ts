@@ -11,7 +11,7 @@ import { env, useSupabase } from "./env";
 import { DEFAULT_OUTFITS, DEFAULT_TIERS, Outfit, Tier } from "./config";
 
 export type Job = { requestId?: string; statusUrl?: string; status: string; url?: string; tries?: number; error?: string; startedAt?: number };
-export type Faq = { q: string; voiceUrl: string; voiceSec: number; videoUrl?: string };
+export type Faq = { q: string; voiceUrl: string; voiceSec: number; videoUrl?: string; holoUrl?: string; motionUrl?: string };
 export type Card = {
   id: string; slug: string; status: "draft" | "paid" | "refunded"; createdAt: string; paidAt?: string;
   editToken: string; hookToken: string;
@@ -24,6 +24,10 @@ export type Card = {
   photoCheck?: { ok: boolean; issues: string[]; method: string };
   genStatus?: "" | "generating" | "review" | "needs_attention" | "failed" | "live"; genJobs?: Record<string, Job>; genError?: string;
   idleVideoUrl?: string; greetVideoUrl?: string;
+  // recorded-video cards: stacked colour|mask video, poster still, framing, display style
+  holoUrl?: string; posterUrl?: string; framing?: string; look?: string;
+  // character avatar: chosen character still + green-screen copies of each recording (motion source)
+  charUrl?: string; motionUrl?: string;
   shipping?: { name: string; address: string; city: string; pin: string; phone: string } | null; nfcStatus?: string;
   consentAt?: string; views?: number;
 };
@@ -34,6 +38,8 @@ interface Store {
   insertCard(c: Omit<Card, "id" | "createdAt">): Promise<Card>;
   saveCard(c: Card): Promise<Card>;
   listCards(f: { paid?: boolean; genStatusIn?: string[]; nfcStatus?: string; limit?: number }): Promise<Card[]>;
+  /** marks a draft paid only if it is still a draft; false if someone else already did */
+  claimPaid(c: Card): Promise<boolean>;
   countLooksSince(since: Date): Promise<number>;
   getTiers(): Promise<Tier[]>;
   saveTiers(t: Tier[]): Promise<void>;
@@ -63,6 +69,10 @@ class SupabaseStore implements Store {
     if (f.nfcStatus) q = q.eq("nfc_status", f.nfcStatus);
     const { data } = await q; return (data || []).map((r) => r.data as Card);
   }
+  async claimPaid(c: Card) {
+    const { data, error } = await this.db.from("cards").update(this.row(c)).eq("id", c.id).eq("status", "draft").select("id");
+    if (error) throw error; return (data || []).length === 1;
+  }
   async countLooksSince(since: Date) { const { count } = await this.db.from("cards").select("id", { count: "exact", head: true }).gt("look_at", since.toISOString()); return count || 0; }
   async getTiers() { const { data } = await this.db.from("catalog").select("data").eq("kind", "tiers").maybeSingle(); return (data?.data as Tier[]) || DEFAULT_TIERS; }
   async saveTiers(t: Tier[]) { await this.db.from("catalog").upsert({ kind: "tiers", data: t }); }
@@ -85,6 +95,7 @@ class FileStore implements Store {
     return this.read().cards.filter((c) => (!f.paid || c.status === "paid") && (!f.genStatusIn || f.genStatusIn.includes(c.genStatus || "")) && (!f.nfcStatus || c.nfcStatus === f.nfcStatus))
       .sort((a, b) => (b.paidAt || "").localeCompare(a.paidAt || "")).slice(0, f.limit || 100);
   }
+  async claimPaid(c: Card) { const d = this.read(); const i = d.cards.findIndex((x) => x.id === c.id); if (i < 0 || d.cards[i].status !== "draft") return false; d.cards[i] = c; this.write(d); return true; }
   async countLooksSince(since: Date) { return this.read().cards.filter((c) => c.lookAt && new Date(c.lookAt) > since).length; }
   async getTiers() { return this.read().tiers || DEFAULT_TIERS; }
   async saveTiers(t: Tier[]) { const d = this.read(); d.tiers = t; this.write(d); }

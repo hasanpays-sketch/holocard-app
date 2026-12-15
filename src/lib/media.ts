@@ -11,7 +11,7 @@ import { DATA_DIR, supabase } from "./store";
 const BUCKET = "media";
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mpeg": "mp3", "video/mp4": "mp4", "video/webm": "webm" };
 export const ALLOWED_MIME = Object.keys(EXT);
-const KINDS = ["face", "body", "voice", "answer", "video", "look", "live"];
+const KINDS = ["face", "body", "voice", "answer", "video", "look", "live", "holo", "poster", "motion"];
 
 const sign = (p: string) => crypto.createHmac("sha256", env.adminPassword || "demo").update(p).digest("hex").slice(0, 32);
 export const localDir = () => path.join(DATA_DIR, "media");

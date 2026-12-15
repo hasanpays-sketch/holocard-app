@@ -43,8 +43,8 @@ if (root) {
       const ship = c.shipping ? `<div class="muted"><b>Send NFC card to:</b> ${esc(c.shipping.name)}, ${esc(c.shipping.address)}, ${esc(c.shipping.city)} ${esc(c.shipping.pin)} · ${esc(c.shipping.phone)}<br>Write this link to the card: <b>${esc(c.link)}</b> · Status: <b>${esc(c.nfcStatus)}</b></div>
         <div class="row"><button class="b" data-act="nfc" data-slug="${esc(c.slug)}" data-st="shipped">Mark NFC shipped</button><button class="b" data-act="nfc" data-slug="${esc(c.slug)}" data-st="delivered">Mark delivered</button></div>` : "";
       const gen = c.genStatus !== "" ? `<div class="media">
-          <div class="m"><b>Photo used</b>${https(c.bodyUrl || c.faceUrl) ? `<img src="${esc(c.bodyUrl || c.faceUrl)}" alt="">` : '<div class="ph">none</div>'}${https(c.voiceUrl) ? `<audio src="${esc(c.voiceUrl)}" controls style="width:100%"></audio>` : ""}</div>
-          ${vid("Standing loop", c.idleVideoUrl, c.jobs.idle, "idle", c.slug)}${vid("Greeting", c.greetVideoUrl, c.jobs.greet, "greet", c.slug)}${faqs}</div>
+          <div class="m"><b>${c.display === "character" ? "Character picked" : "Photo used"}</b>${https(c.charUrl || c.bodyUrl || c.faceUrl) ? `<img src="${esc(c.charUrl || c.bodyUrl || c.faceUrl)}" alt="">` : '<div class="ph">none</div>'}${https(c.voiceUrl) ? `<audio src="${esc(c.voiceUrl)}" controls style="width:100%"></audio>` : ""}${https(c.holoUrl) ? `<a href="${esc(c.holoUrl)}" target="_blank" rel="noopener">Their recording ↗</a>` : ""}</div>
+          ${c.display === "character" ? "" : vid("Standing loop", c.idleVideoUrl, c.jobs.idle, "idle", c.slug)}${vid("Greeting", c.greetVideoUrl, c.jobs.greet, "greet", c.slug)}${faqs}</div>
         <div class="row"><input type="text" placeholder="Optional note for a redo, e.g. 'keep the beard', 'less arm movement'" data-note="${esc(c.slug)}" style="flex:1;min-width:240px">
           <button class="b" data-act="refresh" data-slug="${esc(c.slug)}">Check progress</button>
           ${c.genStatus === "failed" ? `<button class="b" data-act="start" data-slug="${esc(c.slug)}">Start videos again</button>` : ""}
@@ -61,7 +61,7 @@ if (root) {
       <label class="f">Price ₹<input type="number" data-k="price" value="${esc(t.price)}"></label><label class="f">Was ₹ (only if really sold at it)<input type="number" data-k="mrp" value="${esc(t.mrp || "")}"></label>
       <label class="f">Order<input type="number" data-k="sortOrder" value="${esc(t.sortOrder)}"></label></div>
     <label class="f">Features (one per line)<textarea data-k="features">${esc(t.features)}</textarea></label>
-    <div class="flags">${[["video", "Live AI video"], ["faq", "4 answers"], ["nfc", "NFC card"], ["highlight", "Most popular"], ["active", "On sale"]].map(([k, l]) => `<label><input type="checkbox" data-k="${k}" ${t[k] ? "checked" : ""}>${l}</label>`).join("")}</div></section>`;
+    <div class="flags">${[["video", "AI video of photo (old)"], ["character", "3D character avatar"], ["faq", "4 answers"], ["nfc", "NFC card"], ["highlight", "Most popular"], ["active", "On sale"]].map(([k, l]) => `<label><input type="checkbox" data-k="${k}" ${t[k] ? "checked" : ""}>${l}</label>`).join("")}</div></section>`;
   const outfitForm = (o, i) => `<section class="card" data-i="${i}"><div class="grid">
       <label class="f">Outfit ID<input type="text" data-k="outfitId" value="${esc(o.outfitId)}"></label><label class="f">Label shown to customers<input type="text" data-k="label" value="${esc(o.label)}"></label>
       <label class="f">Order<input type="number" data-k="sortOrder" value="${esc(o.sortOrder)}"></label></div>

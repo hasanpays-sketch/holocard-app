@@ -8,7 +8,7 @@ import type { Outfit, Tier } from "@/lib/config";
 export const maxDuration = 60;
 const s = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 const cleanTier = (t: any): Tier => ({ tierId: s(t.tierId, 30).toLowerCase().replace(/[^a-z0-9-]/g, "-"), name: s(t.name, 60), price: Math.max(1, Math.round(Number(t.price) || 0)), mrp: Number(t.mrp) || undefined,
-  features: s(t.features, 800), video: !!t.video, faq: !!t.faq, nfc: !!t.nfc, highlight: !!t.highlight, sortOrder: Number(t.sortOrder) || 0, active: !!t.active });
+  features: s(t.features, 800), video: !!t.video, faq: !!t.faq, nfc: !!t.nfc, highlight: !!t.highlight, sortOrder: Number(t.sortOrder) || 0, active: !!t.active, character: !!t.character });
 const cleanOutfit = (o: any): Outfit => ({ outfitId: s(o.outfitId, 40).toLowerCase().replace(/[^a-z0-9-]/g, "-"), label: s(o.label, 40), promptMen: s(o.promptMen, 400), promptWomen: s(o.promptWomen, 400),
   promptNeutral: s(o.promptNeutral, 400), sortOrder: Number(o.sortOrder) || 0, active: !!o.active, isDefault: !!o.isDefault });
 

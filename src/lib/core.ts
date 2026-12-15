@@ -1,7 +1,7 @@
 /** HoloCard business logic: leads, looks, checkout, payments, live-video pipeline, admin. */
 import crypto from "node:crypto";
 import { db, Card, Job, Faq } from "./store";
-import { BUILDS, DEFAULT_OUTFITS, HF, LIMITS, PROMPTS, STYLES, Tier } from "./config";
+import { BUILDS, CHARACTER_PROMPTS, DEFAULT_OUTFITS, HF, LIMITS, LOOKS, PROMPTS, STYLES, Tier } from "./config";
 import { env } from "./env";
 import { copyFromUrl, isOurMedia } from "./media";
 import { check, isDone, submit } from "./higgsfield";
@@ -17,7 +17,7 @@ const same = (a?: string, b?: string) => !!a && !!b && a.length === b.length && 
 const media = (v: unknown) => (typeof v === "string" && isOurMedia(v) ? v : "");
 function slugify(name: string) {
   const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "card";
-  return `${base}-${crypto.randomBytes(2).toString("hex")}`;
+  return `${base}-${crypto.randomBytes(4).toString("hex")}`;
 }
 const SOCIALS = ["linkedin", "instagram", "x", "youtube", "facebook"];
 
@@ -28,12 +28,12 @@ export async function activeOutfits() {
   return o.length ? o : DEFAULT_OUTFITS.slice(0, 1);
 }
 async function tierOf(id?: string) { return (await db().getTiers()).find((t) => t.tierId === id); }
-export const publicTiers = (t: Tier[]) => t.map(({ tierId, name, price, mrp, features, video, faq, nfc, highlight }) => ({ tierId, name, price, mrp, features, video, faq, nfc, highlight }));
+export const publicTiers = (t: Tier[]) => t.map(({ tierId, name, price, mrp, features, video, faq, nfc, highlight, character }) => ({ tierId, name, price, mrp, features, video, faq, nfc, highlight, character: !!character }));
 
 /* ---------------- draft / lead ---------------- */
 async function draftFor(slug: string, tok: string) {
   const c = await db().getCard(String(slug || ""));
-  if (!c || c.status !== "draft" || !same(c.editToken, tok)) throw new UserError("Please start again from the photo step.");
+  if (!c || c.status !== "draft" || !same(c.editToken, tok)) throw new UserError("Your session expired. Please refresh the page and start again.");
   return c;
 }
 
@@ -41,8 +41,8 @@ export async function saveLead(lead: any, existing: any) {
   const name = clean(lead?.name, 60), phone = clean(lead?.phone, 20);
   const faceUrl = media(lead?.faceUrl), bodyUrl = media(lead?.bodyUrl);
   if (!name || !phone) throw new UserError("Add your name and mobile number first.");
-  if (!faceUrl && !bodyUrl) throw new UserError("Add your photo first.");
-  if (lead?.consent !== true) throw new UserError("Please confirm the photo is of you.");
+  if (!faceUrl && !bodyUrl) throw new UserError("Record your video first.");
+  if (lead?.consent !== true) throw new UserError("Please confirm the video is of you.");
   if (existing?.slug && existing?.token) {
     try {
       const c = await draftFor(existing.slug, existing.token);
@@ -54,13 +54,16 @@ export async function saveLead(lead: any, existing: any) {
   return { slug: c.slug, token: c.editToken };
 }
 
-/** mode "look": face photo → full-body in an outfit. mode "cleanup": own full-body photo → same photo on green screen. */
+/** mode "character": the customer's own frame (on green) → stylised 3D character. Older modes "look"/"cleanup" are kept for the AI photo flow. */
 export async function generateLook(slug: string, tok: string, choice: any) {
   const c = await draftFor(slug, tok);
   if ((c.looksUsed || 0) >= LIMITS.looksPerDraft) throw new UserError("You've used your free tries. Pick one of the options, or upload a full-body photo.");
   if ((await db().countLooksSince(new Date(Date.now() - 864e5))) >= LIMITS.dailyLookCap) throw new UserError("We're very busy right now. Please try again in a little while.");
   let prompt: string, image: string | undefined, count = 2;
-  if (choice?.mode === "cleanup") {
+  if (choice?.mode === "character") {
+    image = c.bodyUrl; prompt = CHARACTER_PROMPTS.still; count = 2;
+    if (!image) throw new UserError("Record your video first.");
+  } else if (choice?.mode === "cleanup") {
     image = c.bodyUrl; prompt = PROMPTS.cleanup; count = 1;
     if (!image) throw new UserError("Upload your full-body photo first.");
     c.photoCheck = { ok: !!choice?.check?.ok, issues: (choice?.check?.issues || []).slice(0, 6).map((x: unknown) => clean(x, 80)), method: clean(choice?.check?.method, 20) };
@@ -114,12 +117,18 @@ export async function createCheckout(draft: any, tierId: string, existing: any) 
     email: clean(draft?.email, 80), phone: clean(draft?.phone, 20) || c.phone, website: httpsUrl(draft?.website), script: clean(draft?.script, 400),
     color: /^#[0-9a-fA-F]{6}$/.test(draft?.color) ? draft.color : "#3dffc2",
     bodyUrl: media(draft?.bodyUrl) || c.bodyUrl, voiceUrl: media(draft?.voiceUrl), voiceSeconds: num(draft?.voiceSeconds, 0, 35),
+    faceUrl: media(draft?.faceUrl) || c.faceUrl, holoUrl: media(draft?.holoUrl), posterUrl: media(draft?.posterUrl),
+    framing: ["full", "knees", "waist"].includes(draft?.framing) ? draft.framing : "waist",
+    look: (LOOKS as readonly string[]).includes(draft?.look) ? draft.look : "holo",
+    charUrl: media(draft?.charUrl), motionUrl: media(draft?.motionUrl),
     socials: Object.fromEntries(SOCIALS.map((k) => [k, httpsUrl(draft?.socials?.[k])]).filter(([, v]) => v)),
   };
-  if (!f.bodyUrl && !c.faceUrl) throw new UserError("Please add a photo.");
+  if (!f.holoUrl && !f.bodyUrl && !c.faceUrl) throw new UserError("Please record your video.");
+  if (f.look === "character" && !tier.character) throw new UserError("The 3D character avatar comes with the higher plans. Pick another style or plan.");
+  if (f.look === "character" && (!f.charUrl || !f.motionUrl)) throw new UserError("Please make and pick your 3D character first.");
   if (!f.voiceUrl) throw new UserError("Please add your voice greeting.");
   f.faqs = tier.faq ? (Array.isArray(draft?.faqs) ? draft.faqs : []).slice(0, 4)
-    .map((x: any): Faq => ({ q: clean(x?.q, 40), voiceUrl: media(x?.voiceUrl), voiceSec: num(x?.voiceSec, 0, 25) })).filter((x: Faq) => x.q && x.voiceUrl) : [];
+    .map((x: any): Faq => ({ q: clean(x?.q, 40), voiceUrl: media(x?.voiceUrl), voiceSec: num(x?.voiceSec, 0, 25), holoUrl: media(x?.holoUrl), motionUrl: media(x?.motionUrl) })).filter((x: Faq) => x.q && x.voiceUrl) : [];
   if (tier.faq && (f.faqs?.length || 0) < 4) throw new UserError("Please record all 4 answers.");
   if (tier.nfc) {
     const s = draft?.shipping || {};
@@ -145,9 +154,10 @@ export async function confirmPayment(orderId: string, paymentId: string, signatu
 
 export async function markPaid(c: Card, paymentId: string) {
   if (c.status === "paid") return c;
-  let card = await db().saveCard({ ...c, status: "paid", paidAt: new Date().toISOString(), paymentId });
+  let card: Card = { ...c, status: "paid", paidAt: new Date().toISOString(), paymentId };
+  if (!(await db().claimPaid(card))) return (await db().getCard(c.slug)) || card; // the webhook and the browser can arrive together
   const tier = await tierOf(card.tierId);
-  if (tier?.video) card = await startGeneration(card);
+  if (tier?.video || card.look === "character") card = await startGeneration(card);
   return card;
 }
 
@@ -166,8 +176,9 @@ export function publicCard(c: Card, tier?: Tier) {
     slug: c.slug, status: c.status, tierId: c.tierId, tagline: c.tagline || "", name: c.name, title: c.title || "", company: c.company || "",
     email: c.email || "", phone: c.phone || "", website: c.website || "", script: c.script || "", color: c.color || "#3dffc2", socials: c.socials || {},
     bodyUrl: c.bodyUrl || "", faceUrl: c.faceUrl || "", voiceUrl: c.voiceUrl || "", voiceSeconds: c.voiceSeconds || 0, videoUrl: c.videoUrl || "",
+    holoUrl: c.holoUrl || "", posterUrl: c.posterUrl || "", framing: c.framing || "full", look: c.look || "holo", charUrl: c.charUrl || "",
     idleVideoUrl: live ? c.idleVideoUrl || "" : "", greetVideoUrl: live ? c.greetVideoUrl || "" : "",
-    faqs: (c.faqs || []).map((f) => ({ q: f.q, voiceUrl: f.voiceUrl, voiceSec: f.voiceSec, videoUrl: live ? f.videoUrl || "" : "" })),
+    faqs: (c.faqs || []).map((f) => ({ q: f.q, voiceUrl: f.voiceUrl, voiceSec: f.voiceSec, videoUrl: live ? f.videoUrl || "" : "", holoUrl: f.holoUrl || "" })),
     plan: { video: !!tier?.video, faq: !!tier?.faq, nfc: !!tier?.nfc, name: tier?.name || c.tierName || "" },
     genStatus: c.genStatus || "", nfcStatus: c.nfcStatus || "",
   };
@@ -191,10 +202,16 @@ export async function countView(slug: string) {
 }
 
 /* ---------------- live video pipeline ---------------- */
-const jobKeys = (c: Card) => ["idle", "greet", ...(c.faqs || []).map((_, i) => `faq${i}`)];
+const isChar = (c: Card) => c.look === "character";
+const jobKeys = (c: Card) => [...(isChar(c) ? [] : ["idle"]), "greet", ...(c.faqs || []).map((_, i) => `faq${i}`)];
 const hookUrl = (c: Card, key: string) => `${env.appUrl}/api/hooks/higgsfield?c=${encodeURIComponent(c.slug)}&k=${key}&t=${encodeURIComponent(c.hookToken)}`;
 
 async function submitVideo(c: Card, key: string, note = "") {
+  if (isChar(c)) { // the character copies the customer's own recording
+    const src = key === "greet" ? c.motionUrl : (c.faqs || [])[Number(key.slice(3))]?.motionUrl;
+    if (!src || !c.charUrl) throw new Error(`no recording for ${key}`);
+    return submit(HF.motionModel, { video_url: src, image_urls: [c.charUrl], prompt: CHARACTER_PROMPTS.motion + (note ? " " + note : ""), resolution: HF.videoResolution }, hookUrl(c, key));
+  }
   const images = [c.bodyUrl, c.faceUrl].filter(Boolean) as string[];
   const base = { resolution: HF.videoResolution, aspect_ratio: "9:16", bitrate_mode: "standard", generate_audio: false };
   if (key === "idle") return submit(HF.videoModel, { ...base, prompt: PROMPTS.idle + (note ? " " + note : ""), image_urls: images, duration: HF.idleSeconds }, hookUrl(c, key));
@@ -210,6 +227,14 @@ async function submitVideo(c: Card, key: string, note = "") {
 }
 
 export async function startGeneration(c: Card) {
+  if (isChar(c)) { // every clip can start at once
+    const jobs: Record<string, Job> = { ...(c.genJobs || {}) };
+    for (const k of jobKeys(c)) {
+      try { const j = await submitVideo(c, k); jobs[k] = { ...j, tries: (jobs[k]?.tries || 0) + 1 }; }
+      catch (e: any) { jobs[k] = { status: "failed", error: String(e?.message || e).slice(0, 200) }; }
+    }
+    return db().saveCard({ ...c, genStatus: "generating", genJobs: jobs });
+  }
   try {
     const j = await submitVideo(c, "idle");
     return db().saveCard({ ...c, genStatus: "generating", genJobs: { ...(c.genJobs || {}), idle: { ...j, tries: (c.genJobs?.idle?.tries || 0) + 1 } } });
@@ -276,14 +301,15 @@ export async function adminList(filter: string) {
     slug: c.slug, name: c.name, tierName: c.tierName, amount: c.amount, paidAt: c.paidAt, email: c.email, phone: c.phone,
     genStatus: c.genStatus || "", genError: c.genError || "", jobs: c.genJobs || {}, bodyUrl: c.bodyUrl, faceUrl: c.faceUrl, voiceUrl: c.voiceUrl,
     idleVideoUrl: c.idleVideoUrl || "", greetVideoUrl: c.greetVideoUrl || "", faqs: c.faqs || [], shipping: c.shipping || null, nfcStatus: c.nfcStatus || "",
-    photoCheck: c.photoCheck || null, look: { style: c.lookStyle, build: c.lookBuild, outfit: c.lookOutfit },
+    photoCheck: c.photoCheck || null, look: { style: c.lookStyle, build: c.lookBuild, outfit: c.lookOutfit }, display: c.look || "holo",
+    holoUrl: c.holoUrl || "", posterUrl: c.posterUrl || "", charUrl: c.charUrl || "", framing: c.framing || "",
     link: `${env.appUrl}/c/${c.slug}`, views: c.views || 0,
   }));
 }
 export async function adminRefresh(slug: string) { const c = await db().getCard(slug); if (!c) throw new UserError("Card not found"); await pollCard(c); return true; }
 export async function adminApprove(slug: string) {
   const c = await db().getCard(slug); if (!c) throw new UserError("Card not found");
-  if (!c.idleVideoUrl) throw new UserError("The standing video isn't ready yet.");
+  if (isChar(c) ? !c.greetVideoUrl : !c.idleVideoUrl) throw new UserError(isChar(c) ? "The greeting video isn't ready yet." : "The standing video isn't ready yet.");
   await db().saveCard({ ...c, genStatus: "live" }); return true;
 }
 export async function adminRegenerate(slug: string, key: string, note: string) {
