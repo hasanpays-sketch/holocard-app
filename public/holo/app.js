@@ -1088,7 +1088,7 @@ function initCreate(cfg, site) {
   function validate(key) {
     if (key === "record") {
       if (!val("name")) return err("record", "Add your name.");
-      if (!val("script") || /\[your name\]/.test(val("script"))) return err("record", "Write what you'll say (put your name in it). It scrolls on screen while you record."); return err("record", "Write what you'll say first. It scrolls on screen while you record.");
+      if (!val("script") || /\[your name\]/.test(val("script"))) return err("record", "Write what you'll say (put your name in it). It scrolls on screen while you record.");
       if (!$("#consent").checked) return err("record", "Please tick the box to confirm this is you.");
       if (!st.greet) return err("record", "Record your video to continue.");
       if (st.look === "character" && !st.greet.greenBlob) return err("record", "For the 3D character, please record your video again.");
