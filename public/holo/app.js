@@ -924,8 +924,10 @@ function Camera() {
     const vc = [], ac = [];
     vr.ondataavailable = e => e.data.size && vc.push(e.data);
     if (ar) ar.ondataavailable = e => e.data.size && ac.push(e.data);
-    const vDone = new Promise(r => vr.onstop = r), aDone = ar ? new Promise(r => ar.onstop = r) : Promise.resolve();
-    vr.start(500); ar && ar.start(500);
+    const vDone = new Promise(r => vr.onstop = r); let aDone = ar ? new Promise(r => ar.onstop = r) : Promise.resolve();
+    try { vr.start(500); } catch { hint.textContent = "Recording couldn't start. Use “Record with phone camera” instead."; state = "live"; loop(); return; }
+    if (ar) { try { ar.start(500); } catch { ar = null; } }
+    if (!ar) aDone = Promise.resolve();
     recs = {vr, ar, vDone, aDone, vc, ac, vm, am};
     state = "recording"; t0 = performance.now(); recBtn.disabled = false; recBtn.classList.add("on"); recBtn.setAttribute("aria-label", "Stop recording");
     hint.textContent = "Recording… tap the red button when you're done."; hint.className = "rec";
