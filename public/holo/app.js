@@ -790,6 +790,28 @@ async function faceCrop(work, pl, ts) {
   return new Promise(r => c.toBlob(r, "image/jpeg", .88));
 }
 
+/** plays a clip silently and records its sound: works for files the browser can't decode directly */
+async function captureAudio(blob, maxSec) {
+  const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); await ac.resume().catch(() => {});
+  const v = document.createElement("video"); v.playsInline = true; v.setAttribute("playsinline", ""); v.src = URL.createObjectURL(blob);
+  try {
+    await waitEvent(v, "loadeddata", 15000);
+    const dest = ac.createMediaStreamDestination(); ac.createMediaElementSource(v).connect(dest); // not connected to the speakers
+    const mime = pickMime(AUDIO_TYPES); if (!mime) throw new Error("no audio recorder");
+    const rec = new MediaRecorder(dest.stream, {mimeType: mime}); const ch = []; rec.ondataavailable = e => e.data.size && ch.push(e.data);
+    const stopped = new Promise(r => rec.onstop = r);
+    rec.start(250); await v.play();
+    await Promise.race([waitEvent(v, "ended", (maxSec + 5) * 1000), new Promise(r => setTimeout(r, maxSec * 1000))]);
+    rec.stop(); await stopped;
+    return new Blob(ch, {type: mime.split(";")[0]});
+  } finally { URL.revokeObjectURL(v.src); ac.close && ac.close(); }
+}
+/** best available sound for a recording, as WAV */
+async function soundOf(rec) {
+  const tries = [() => rec.audio && toWav(rec.audio, 35), () => toWav(rec.video, 35), async () => toWav(await captureAudio(rec.video, 35), 35)];
+  for (const t of tries) { try { const r = await t(); if (r) return r; } catch {} }
+  return null;
+}
 /** any audio (or a video's sound) → mono 22.05 kHz WAV. Untrimmed, so it stays in sync with the video. */
 async function toWav(blob, maxSec) {
   const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC();
@@ -1131,8 +1153,7 @@ function initCreate(cfg, site) {
   async function makeClip(rec, label) {
     ov(`Turning ${label} into a hologram…`, "Cutting out the background on your phone. Takes a little longer than the video. Keep this page open.", .02);
     try {
-      // sound from the same file as the picture keeps the lips in sync; separate track as a fallback
-      const sound = await toWav(rec.video, 35).catch(() => rec.audio ? toWav(rec.audio, 35).catch(() => null) : null);
+      const sound = await soundOf(rec);
       if (!sound) throw new Error("We couldn't read the sound. Record again, and allow the microphone.");
       if (sound.silent) throw new Error("We couldn't hear you. Check the microphone isn't blocked and record again.");
       if (sound.seconds < 4) throw new Error("Please record at least 4 seconds.");
@@ -1227,8 +1248,6 @@ function initCreate(cfg, site) {
   /* details */
   $("#socialInputs").innerHTML = SOCIALS.map(([k, l]) => `<label class="field">${l}<input id="s_${k}" type="url" placeholder="https://" maxlength="200"></label>`).join("");
   $("#swatches").innerHTML = COLORS.map(c => `<button class="sw" type="button" data-c="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${c === st.color}"></button>`).join("");
-  $("#looksel").innerHTML = [["holo", "✦ Hologram", "Glowing, sci-fi"], ["real", "◐ 3D natural", "Real colours, depth"]].map(([k, l, d]) => `<button type="button" data-k="${k}" aria-pressed="${k === st.look}"><b>${l}</b><span>${d}</span></button>`).join("");
-  $("#looksel").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; st.look = b.dataset.k; document.querySelectorAll("#looksel button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); $("#colourWrap").hidden = st.look === "real"; sync(); });
   $("#swatches").addEventListener("click", e => { const b = e.target.closest(".sw"); if (!b) return; st.color = b.dataset.c; document.querySelectorAll(".sw").forEach(x => x.setAttribute("aria-pressed", String(x === b))); sync(); });
   document.querySelectorAll("#createView input, #createView textarea").forEach(i => i.addEventListener("input", sync));
 
