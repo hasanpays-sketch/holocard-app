@@ -141,7 +141,7 @@ export async function createCheckout(draft: any, tierId: string, existing: any) 
   const order = await createOrder(tier.price, c.slug, { slug: c.slug, tier: tier.tierId });
   await db().saveCard({ ...c, ...f, tierId: tier.tierId, tierName: tier.name, amount: tier.price, orderId: order.id });
   return { slug: c.slug, token: c.editToken, orderId: order.id, amountPaise: order.amount, keyId: env.rzpKey, demo: order.demo,
-    prefill: { name: f.name, email: f.email, contact: f.phone }, description: `HoloCard: ${tier.name}` };
+    prefill: { name: f.name, email: f.email, contact: String(f.phone || "").replace(/[^\d+]/g, "") }, description: `HoloCard: ${tier.name}` };
 }
 
 export async function confirmPayment(orderId: string, paymentId: string, signature: string) {
