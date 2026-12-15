@@ -19,6 +19,8 @@ const handlers: Record<string, (p: any) => Promise<unknown>> = {
   regenerate: (p) => core.adminRegenerate(p.slug, p.key, p.note || ""),
   start: (p) => core.adminStart(p.slug),
   nfc: (p) => core.adminSetNfc(p.slug, p.status),
+  labStart: (p) => core.labStart(p),
+  labCheck: (p) => core.labCheck(p.job),
   catalog: async () => ({ tiers: await db().getTiers(), outfits: await db().getOutfits() }),
   saveTiers: async (p) => { const t = (p.tiers || []).map(cleanTier).filter((x: Tier) => x.tierId && x.name); if (!t.some((x: Tier) => x.active)) throw new core.UserError("Keep at least one plan active."); await db().saveTiers(t); return true; },
   saveOutfits: async (p) => { const o = (p.outfits || []).map(cleanOutfit).filter((x: Outfit) => x.outfitId && x.label && x.promptNeutral); if (!o.some((x: Outfit) => x.active)) throw new core.UserError("Keep at least one outfit active."); await db().saveOutfits(o); return true; },

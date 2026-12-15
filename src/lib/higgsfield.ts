@@ -30,5 +30,5 @@ export async function check(job: Job): Promise<{ status: string; url?: string; e
   const r = await fetch(job.statusUrl || `${API}/requests/${encodeURIComponent(job.requestId || "")}/status`, { headers: headers(), cache: "no-store" });
   if (!r.ok) return { status: job.status };
   const s = await r.json();
-  return { status: s.status, url: s.video?.url || s.images?.[0]?.url, error: s.error ? String(s.error).slice(0, 200) : undefined };
+  return { status: s.status, url: s.video?.url || s.images?.[0]?.url || s.audio?.url || s.audios?.[0]?.url, error: s.error ? String(s.error).slice(0, 200) : undefined };
 }

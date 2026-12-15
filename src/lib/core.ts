@@ -294,6 +294,35 @@ export async function pollAll() {
   return list.length;
 }
 
+/* ---------------- admin voice lab: try talking-photo + voice cloning before building it into the product ---------------- */
+const LAB_LANG: Record<string, string> = {
+  en: "in English",
+  hinglish: "in Hinglish, a natural mix of Hindi and English as spoken in India",
+  te: "in Telugu mixed with English, as spoken in Andhra Pradesh and Telangana",
+};
+export async function labStart(p: any) {
+  const model = clean(p?.model, 120);
+  if (model) { // advanced: any Higgsfield API model path with a JSON body
+    if (!/^[a-z0-9._-]+(\/[a-z0-9._-]+)+$/i.test(model)) throw new UserError("Model path looks wrong, e.g. bytedance/seedance-2.5/reference-to-video");
+    let body: any; try { body = typeof p.body === "string" ? JSON.parse(p.body) : p.body; } catch { throw new UserError("The JSON body isn't valid JSON."); }
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new UserError("The JSON body must be an object.");
+    try { return await submit(model, body); } catch (e: any) { throw new UserError(String(e?.message || e)); }
+  }
+  const image = media(p?.imageUrl), audio = media(p?.audioUrl), script = clean(p?.script, 600);
+  if (!image || !audio || !script) throw new UserError("Add a photo, a voice sample and a script.");
+  const lang = LAB_LANG[p?.lang] || LAB_LANG.en;
+  const prompt = `The person in the reference image looks at the camera and speaks these exact words, clearly and warmly, with accurate lip-sync on every word: "${script}". Speak ${lang}, in exactly the same voice, accent, pitch and tone as the reference audio recording. Keep their face, hair, skin tone and clothes identical to the reference image. Waist-up framing, centred, locked-off static camera, small natural head and hand movements, plain dark studio background. No music, no other sounds.`;
+  try {
+    return await submit(HF.videoModel, { prompt, image_urls: [image], audio_urls: [audio], duration: Math.min(15, Math.max(4, Math.round(Number(p?.seconds) || 10))),
+      resolution: p?.resolution === "480p" ? "480p" : "720p", aspect_ratio: "9:16", generate_audio: true });
+  } catch (e: any) { throw new UserError(String(e?.message || e)); }
+}
+export async function labCheck(job: any) {
+  if (!job?.statusUrl && !job?.requestId) throw new UserError("No job.");
+  const su = httpsUrl(job.statusUrl); // only ever send our key to Higgsfield itself
+  return check({ status: "queued", requestId: clean(job.requestId, 120), statusUrl: su.startsWith("https://api.higgsfield.ai/") ? su : undefined });
+}
+
 /* ---------------- admin ---------------- */
 export async function adminList(filter: string) {
   const list = await db().listCards({ paid: true, genStatusIn: filter === "review" ? ["generating", "review", "needs_attention", "failed"] : undefined, nfcStatus: filter === "nfc" ? "to_write" : undefined });
