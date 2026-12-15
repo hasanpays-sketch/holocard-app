@@ -1074,6 +1074,7 @@ function initCreate(cfg, site) {
     document.querySelectorAll("#stepper button").forEach((b, j) => { b.removeAttribute("aria-current"); if (j === i) b.setAttribute("aria-current", "step"); b.classList.toggle("done", j < i); });
     $("#createView").dataset.step = key;
     if ((key === "faq" || key === "pay") && st.greet) saveLead().catch(() => {});
+    if (key === "record") { segmenter().catch(() => {}); pose().catch(() => {}); } // start downloading the cut-out models early
     if (key === "pay") {
       if (!st.viewed) { st.viewed = true; track("ViewContent", {value: tier().price, tier: tier().tierId}); }
       $("#liveNote").hidden = !tier().video; $("#shipBox").hidden = !tier().nfc;
