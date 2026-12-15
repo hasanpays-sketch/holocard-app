@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holo card maker</title>
+<meta name="claude:search" content="A web app for making a hologram business card. People upload a full-length photo, a face photo and a short voice recording, fill in their name, role and contact details, and get a glowing projected hologram that speaks their line, with a link to share. Dark sci-fi look with scanlines, flicker and a light cone, like a digital business card or holographic vCard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e6f4f6,#03141a);--ink:light-dark(#05232b,#d8f6fb);--soft:light-dark(#46636a,#8fb4bc);--panel:light-dark(#fff,#072029);--line:light-dark(#c3dde2,#13404c);--acc:#ff8a3d;--holo:#5ef2ff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Rajdhani,Inter,sans-serif;line-height:1.05;margin:0}
+button,input,textarea,select{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{max-width:1240px;margin:0 auto;padding:22px 20px 8px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:end;justify-content:space-between}
+header h1{font-size:clamp(32px,5vw,48px);font-weight:700}
+header p{margin:0;color:var(--soft);max-width:46ch}
+.view header{display:none}
+</style>
+<header>
+  <h1>Holo card maker</h1>
+  <p>Upload your photos and a voice line, add your details, and share a hologram that introduces you.</p>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:12px 20px 40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:start}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#stageWrap{order:-1}}
+.view main{grid-template-columns:minmax(0,1fr);max-width:820px}
+.view #builder{display:none}
+#builder{display:grid;gap:16px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.step h2{font-size:24px;font-weight:600;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+.step h2 b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:17px}
+.drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.drop{position:relative;display:grid;place-items:center;text-align:center;gap:4px;min-height:150px;border:2px dashed var(--line);border-radius:12px;padding:12px;cursor:pointer;background-size:cover;background-position:center;color:var(--soft);font-size:14px}
+.drop:hover,.drop:focus-within{border-color:var(--acc)}
+.drop strong{color:var(--ink);font-size:15px}
+.drop.has{border-style:solid;color:#fff;text-shadow:0 1px 3px #000}
+.drop.has strong{color:#fff}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.hint{font-size:13px;color:var(--soft);margin:10px 0 0}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:500}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+input[type=text],input[type=email],input[type=tel],input[type=url],textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+textarea{min-height:76px;resize:vertical}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 2px #0003}
+.sw[aria-pressed=true]{border-color:var(--ink)}
+.btn{min-height:44px;padding:10px 18px;border-radius:999px;border:0;background:var(--acc);color:#1a0a00;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#status{font-size:14px;color:var(--soft)}
+#shareBox{display:none;margin-top:12px;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:14px}
+#shareBox code{display:block;margin:6px 0 10px;font-size:13px}
+</style>
+<main>
+<section id="builder" aria-label="Build your card">
+
+  <div class="step">
+    <h2><b>1</b>Your photos</h2>
+    <div class="drops">
+      <label class="drop" id="dBody"><input type="file" accept="image/*" id="fBody" aria-label="Full-length photo"><span><strong>Full-length photo</strong><br>becomes the hologram</span></label>
+      <label class="drop" id="dFace"><input type="file" accept="image/*" id="fFace" aria-label="Face photo"><span><strong>Face photo</strong><br>shown on the ID badge</span></label>
+    </div>
+    <p class="hint">Works best on a plain, darker background. Dark areas turn see-through in the projection.</p>
+  </div>
+
+  <div class="step">
+    <h2><b>2</b>Your voice line</h2>
+    <label class="f">The line you say
+      <textarea id="line">Hi, I'm Aarav. I build products that make small businesses feel big. Let's talk.</textarea>
+    </label>
+    <div class="drops" style="margin-top:12px">
+      <label class="drop" id="dVoice"><input type="file" accept="audio/*" id="fVoice" aria-label="Voice recording"><span><strong>Voice recording</strong><br>MP3 or WAV, up to 30 s</span></label>
+    </div>
+    <p class="hint">Record the line on your phone's voice recorder, then upload it here. The browser can't use the microphone inside this page.</p>
+  </div>
+
+  <div class="step">
+    <h2><b>3</b>Your details</h2>
+    <div class="grid2">
+      <label class="f">Name<input type="text" id="name" value="Aarav Mehta" autocomplete="name"></label>
+      <label class="f">Role<input type="text" id="title" value="Product designer" autocomplete="organization-title"></label>
+      <label class="f">Company<input type="text" id="company" value="Northlight Studio" autocomplete="organization"></label>
+      <label class="f">Email<input type="email" id="email" value="aarav@northlight.studio" autocomplete="email"></label>
+      <label class="f">Phone<input type="tel" id="phone" value="+91 98200 00000" autocomplete="tel"></label>
+      <label class="f">Website<input type="url" id="web" value="https://northlight.studio" autocomplete="url"></label>
+    </div>
+    <p class="hint" style="margin-top:14px">Hologram colour</p>
+    <div class="swatches" id="swatches"></div>
+  </div>
+
+  <div class="step">
+    <h2><b>4</b>Save and share</h2>
+    <div class="row">
+      <button class="btn" id="save">Save my holo card</button>
+      <span id="status">The details shown are a sample until you change them.</span>
+    </div>
+    <div id="shareBox"></div>
+    <p class="hint">Only upload photos and a voice of yourself. Anyone who can open this page and has your link can see your card.</p>
+  </div>
+</section>
+
+<style>
+#stageWrap{position:sticky;top:12px;display:grid;gap:12px}
+@media(max-width:900px){#stageWrap{position:static}}
+#stage{--amp:0;--h:var(--holo);position:relative;aspect-ratio:4/5;max-height:82vh;width:100%;margin:0 auto;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse 80% 50% at 50% 100%,color-mix(in srgb,var(--h) 22%,#02080c) 0,#02080c 70%);perspective:1100px;color:var(--h);isolation:isolate;touch-action:pan-y}
+.view #stage{aspect-ratio:4/5}
+#rig{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .25s ease-out}
+#cone{position:absolute;left:10%;right:10%;bottom:7%;height:86%;background:linear-gradient(to top,color-mix(in srgb,var(--h) 34%,transparent),transparent 85%);clip-path:polygon(38% 100%,62% 100%,100% 0,0 0);mix-blend-mode:screen;opacity:calc(.45 + var(--amp)*.5)}
+#base{position:absolute;left:50%;bottom:4%;width:46%;height:7%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse,#fff 0,var(--h) 22%,color-mix(in srgb,var(--h) 30%,transparent) 50%,transparent 70%);box-shadow:0 0 60px var(--h)}
+#ring{position:absolute;left:50%;bottom:6.2%;width:58%;aspect-ratio:5/1;transform:translateX(-50%) scale(calc(1 + var(--amp)*.25));border:2px solid var(--h);border-radius:50%;opacity:calc(.25 + var(--amp));filter:drop-shadow(0 0 8px var(--h))}
+.fig{position:absolute;left:4%;bottom:10%;width:58%;height:80%;isolation:isolate;mix-blend-mode:screen;animation:float 6s ease-in-out infinite,flick 7s steps(1) infinite;transform:translateZ(40px);-webkit-mask-image:linear-gradient(to top,transparent 0,#000 16%,#000 92%,transparent),radial-gradient(ellipse 62% 72% at 50% 48%,#000 55%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to top,transparent 0,#000 16%,#000 92%,transparent),radial-gradient(ellipse 62% 72% at 50% 48%,#000 55%,transparent 100%);mask-composite:intersect}
+.fig img{width:100%;height:100%;object-fit:contain;object-position:50% 100%;filter:grayscale(1) contrast(1.35) brightness(calc(1.05 + var(--amp)*.9))}
+.fig::after{content:"";position:absolute;inset:0;background:var(--h);mix-blend-mode:multiply}
+.fig::before{content:"";position:absolute;inset:0;z-index:2;background:repeating-linear-gradient(to bottom,#0000 0 2px,#000a 2px 4px);animation:scan 1.2s linear infinite}
+@keyframes float{50%{translate:0 -10px}}
+@keyframes flick{0%,100%{opacity:.95}41%{opacity:.6}42%{opacity:.95}77%{opacity:.85;translate:3px 0}78%{opacity:.95;translate:0 0}}
+@keyframes scan{to{background-position:0 8px}}
+#sweep{position:absolute;inset:0;background:linear-gradient(to bottom,transparent 0,color-mix(in srgb,var(--h) 18%,transparent) 50%,transparent 52%);background-size:100% 300%;animation:sweep 4s linear infinite;mix-blend-mode:screen;pointer-events:none}
+@keyframes sweep{from{background-position:0 100%}to{background-position:0 -200%}}
+#info{position:absolute;right:5%;top:12%;width:44%;transform:translateZ(80px) rotateY(-8deg);padding:14px 14px 12px;border:1px solid color-mix(in srgb,var(--h) 60%,transparent);border-radius:12px;background:color-mix(in srgb,var(--h) 7%,transparent);backdrop-filter:blur(2px);text-shadow:0 0 10px var(--h);animation:flick 9s steps(1) infinite reverse}
+#badge{width:64px;height:64px;border-radius:50%;border:2px solid var(--h);overflow:hidden;isolation:isolate;position:relative;margin-bottom:10px;box-shadow:0 0 16px var(--h)}
+#badge img{width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.2)}
+#badge::after{content:"";position:absolute;inset:0;background:var(--h);mix-blend-mode:multiply}
+#vName{font:700 clamp(22px,3.4vw,32px)/1 Rajdhani,sans-serif;color:#effeff;overflow-wrap:anywhere}
+#vRole{font:600 clamp(14px,1.8vw,17px)/1.2 Rajdhani,sans-serif;margin-top:4px;overflow-wrap:anywhere}
+#vContacts{list-style:none;margin:12px 0 0;padding:10px 0 0;border-top:1px solid color-mix(in srgb,var(--h) 40%,transparent);font-size:clamp(11px,1.5vw,13px);display:grid;gap:5px}
+#vContacts li{overflow-wrap:anywhere}
+#vContacts a{color:inherit}
+#caption{position:absolute;left:6%;right:6%;bottom:13%;text-align:center;font:600 clamp(15px,2.2vw,19px)/1.3 Rajdhani,sans-serif;color:#effeff;text-shadow:0 0 12px var(--h),0 0 3px #000;transform:translateZ(90px);min-height:1.3em}
+#caption span{opacity:.25}
+#sampleTag{position:absolute;left:12px;top:10px;font-size:13px;color:#9cc;opacity:.8}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#play{background:var(--holo);color:#02141a}
+#makeOwn{display:none}
+.view #makeOwn{display:inline-block}
+#viewMsg{text-align:center;color:var(--soft);font-size:14px;margin:0}
+</style>
+<section id="stageWrap" aria-label="Hologram preview">
+  <div id="stage">
+    <div id="rig">
+      <div id="cone"></div>
+      <div id="ring"></div>
+      <div id="base"></div>
+      <div class="fig" id="fig"><img id="figImg" alt="Hologram of the card owner"></div>
+      <div id="info">
+        <div id="badge"><img id="badgeImg" alt=""></div>
+        <div id="vName"></div>
+        <div id="vRole"></div>
+        <ul id="vContacts"></ul>
+      </div>
+      <p id="caption" aria-live="polite"></p>
+    </div>
+    <div id="sweep"></div>
+    <span id="sampleTag">Sample card</span>
+  </div>
+  <div class="ctrls">
+    <button class="btn" id="play">▶ Play hologram</button>
+    <button class="btn ghost" id="copyDetails">Copy contact details</button>
+    <a class="btn ghost" id="makeOwn" href="#">Make your own</a>
+  </div>
+  <p id="viewMsg"></p>
+  <audio id="voice" preload="auto" crossorigin="anonymous"></audio>
+</section>
+</main>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const APP_URL = "https://claude.ai/artifact/6Ls3yvDzjhXAwwbV7LedAW";
+const COLORS = [["#5ef2ff","Cyan"],["#7dff9b","Matrix green"],["#b28bff","Violet"],["#ffb24d","Amber"],["#ff6fb5","Rose"]];
+const SAMPLE_FIG = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 400"><rect width="200" height="400" fill="#000"/><g fill="#ddd"><circle cx="100" cy="62" r="30"/><path d="M60 110q40-16 80 0l14 120-14 4-6 160h-24l-6-130-6 130H74l-6-160-14-4z"/></g><g fill="#fff" opacity=".5"><circle cx="90" cy="56" r="4"/><circle cx="110" cy="56" r="4"/></g></svg>');
+const SAMPLE_FACE = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#222"/><circle cx="50" cy="40" r="20" fill="#ddd"/><path d="M15 100q35-45 70 0z" fill="#ddd"/></svg>');
+
+const F = ["name","title","company","email","phone","web","line"];
+const state = {color: COLORS[0][0], body:null, face:null, voice:null, edited:false};
+// media: {url, blob, id}
+
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const val = k => $("#"+k).value.trim();
+
+function setColor(c){
+  state.color = c;
+  $("#stage").style.setProperty("--h", c);
+  document.querySelectorAll(".sw").forEach(b => b.setAttribute("aria-pressed", b.dataset.c === c));
+}
+$("#swatches").innerHTML = COLORS.map(([c,n]) => `<button class="sw" type="button" data-c="${c}" style="background:${c}" aria-label="${n}" aria-pressed="false"></button>`).join("");
+$("#swatches").addEventListener("click", e => { const b = e.target.closest(".sw"); if (b) { setColor(b.dataset.c); state.edited = true; render(); } });
+
+function render(){
+  $("#vName").textContent = val("name") || "Your name";
+  $("#vRole").textContent = [val("title"), val("company")].filter(Boolean).join(" · ");
+  const items = [];
+  if (val("email")) items.push(`<li>✉ ${esc(val("email"))}</li>`);
+  if (val("phone")) items.push(`<li>☏ ${esc(val("phone"))}</li>`);
+  const w = val("web");
+  if (w) items.push(/^https:\/\//i.test(w) ? `<li>⌁ <a href="${esc(w)}" target="_blank" rel="noopener">${esc(w.replace(/^https:\/\//i,""))}</a></li>` : `<li>⌁ ${esc(w)}</li>`);
+  $("#vContacts").innerHTML = items.join("");
+  $("#figImg").src = state.body?.url || state.face?.url || SAMPLE_FIG;
+  $("#badgeImg").src = state.face?.url || SAMPLE_FACE;
+  if (!playing) $("#caption").textContent = "";
+  $("#sampleTag").style.display = state.edited ? "none" : "";
+  for (const [k,d] of [["body","#dBody"],["face","#dFace"]]) {
+    const el = $(d); el.classList.toggle("has", !!state[k]);
+    el.style.backgroundImage = state[k] ? `url("${state[k].url}")` : "";
+  }
+  $("#dVoice").classList.toggle("has", !!state.voice);
+  $("#dVoice").style.background = state.voice ? "#0b3a44" : "";
+  $("#dVoice span").innerHTML = state.voice ? "<strong>Voice added ✓</strong><br>tap to replace" : "<strong>Voice recording</strong><br>MP3 or WAV, up to 30 s";
+}
+F.forEach(k => $("#"+k).addEventListener("input", () => { state.edited = true; render(); }));
+
+async function shrink(file, max){
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, "image/jpeg", .88));
+}
+function status(t){ $("#status").textContent = t; }
+
+for (const [inp,key,max] of [["#fBody","body",1400],["#fFace","face",600]]) {
+  $(inp).addEventListener("change", async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const blob = await shrink(f, max);
+      state[key] = {blob, url: URL.createObjectURL(blob)}; state.edited = true; render();
+    } catch { status("That image couldn't be read. Try a JPEG or PNG."); }
+  });
+}
+$("#fVoice").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.size > 10e6) { status("That recording is over 10 MB. Trim it to about 30 seconds."); return; }
+  state.voice = {blob: f, url: URL.createObjectURL(f)}; state.edited = true;
+  $("#voice").src = state.voice.url; render();
+});
+
+/* playback with level meter */
+let ctx, analyser, playing = false, raf;
+const audio = $("#voice");
+function words(){ return val("line").split(/\s+/).filter(Boolean); }
+function showCaption(frac){
+  const w = words(), n = Math.ceil(w.length * Math.min(1, frac));
+  $("#caption").innerHTML = esc(w.slice(0,n).join(" ")) + (n < w.length ? " <span>" + esc(w.slice(n).join(" ")) + "</span>" : "");
+}
+function loop(){
+  if (analyser) {
+    const a = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(a);
+    let s = 0; for (const v of a) s += ((v - 128) / 128) ** 2;
+    $("#stage").style.setProperty("--amp", Math.min(1, Math.sqrt(s / a.length) * 4).toFixed(3));
+  }
+  if (audio.duration) showCaption(audio.currentTime / audio.duration);
+  raf = requestAnimationFrame(loop);
+}
+function stop(){
+  playing = false; cancelAnimationFrame(raf);
+  $("#stage").style.setProperty("--amp", 0);
+  $("#play").textContent = "▶ Play hologram";
+  showCaption(1);
+}
+let fakeT;
+$("#play").addEventListener("click", async () => {
+  if (playing) { audio.pause(); clearInterval(fakeT); stop(); return; }
+  playing = true; $("#play").textContent = "■ Stop";
+  if (state.voice) {
+    try {
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = ctx.createMediaElementSource(audio);
+        analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+        src.connect(analyser); analyser.connect(ctx.destination);
+      }
+      await ctx.resume();
+      audio.currentTime = 0; await audio.play(); loop();
+    } catch { stop(); $("#viewMsg").textContent = "The recording couldn't play here. Try an MP3 file."; }
+  } else {
+    // no recording: reveal the caption with a soft pulse
+    const w = words(), dur = Math.max(2, w.length * 0.36); let t = 0;
+    clearInterval(fakeT);
+    fakeT = setInterval(() => {
+      t += .05; showCaption(t / dur);
+      $("#stage").style.setProperty("--amp", (0.3 + 0.3 * Math.sin(t * 14)).toFixed(2));
+      if (t >= dur) { clearInterval(fakeT); stop(); }
+    }, 50);
+  }
+});
+audio.addEventListener("ended", stop);
+
+/* tilt */
+const stage = $("#stage"), rig = $("#rig");
+stage.addEventListener("pointermove", e => {
+  const r = stage.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+  rig.style.transform = `rotateY(${x * 18}deg) rotateX(${-y * 10}deg)`;
+});
+stage.addEventListener("pointerleave", () => rig.style.transform = "");
+
+$("#copyDetails").addEventListener("click", async () => {
+  const t = [val("name"), [val("title"), val("company")].filter(Boolean).join(", "), val("email"), val("phone"), val("web")].filter(Boolean).join("\n");
+  try { await navigator.clipboard.writeText(t); $("#viewMsg").textContent = "Contact details copied."; }
+  catch { $("#viewMsg").textContent = t; }
+});
+
+/* storage */
+let db = null, assets = null, user = null, uid = null;
+const capsReady = (async () => {
+  if (!window.claude?.use) return;
+  [db, assets, user] = await Promise.all([claude.use("db"), claude.use("assets"), claude.use("user")]);
+  if (user) { try { uid = await user.id(); } catch {} }
+})();
+
+const slugify = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+let mySlug = null;
+
+function fill(d){
+  F.forEach(k => { $("#"+k).value = d[k] || ""; });
+  setColor(d.color || COLORS[0][0]);
+  for (const k of ["body","face","voice"]) state[k] = d[k+"Id"] ? {id: d[k+"Id"], url: "/_blob/" + d[k+"Id"]} : null;
+  audio.src = state.voice ? state.voice.url : "";
+  state.edited = true; render();
+}
+function linkFor(slug){ return (APP_URL || "This page's link") + "#card-" + slug; }
+function showShare(slug){
+  const box = $("#shareBox"); box.style.display = "block";
+  box.innerHTML = `<strong>Your card is live.</strong> Share this link:<code>${esc(linkFor(slug))}</code><button class="btn ghost" id="copyLink" type="button">Copy link</button> <a class="btn ghost" href="#card-${esc(slug)}">Open my card</a>`;
+  $("#copyLink").onclick = async () => {
+    try { await navigator.clipboard.writeText(linkFor(slug)); $("#copyLink").textContent = "Copied"; } catch {}
+  };
+}
+
+$("#save").addEventListener("click", async () => {
+  const btn = $("#save"); btn.disabled = true;
+  try {
+    status("Connecting…"); await capsReady;
+    if (!db || !uid) { status("Saving needs you to be signed in to Claude and able to edit or interact with this page."); return; }
+    if (!assets) { status("Uploading needs edit or contributor access to this page. Ask its owner to add you."); return; }
+    for (const k of ["body","face","voice"]) {
+      const m = state[k];
+      if (m && !m.id && m.blob) { status("Uploading " + (k === "voice" ? "voice" : k + " photo") + "…"); const r = await assets.upload(m.blob); m.id = r.id; }
+    }
+    status("Saving card…");
+    mySlug = mySlug || slugify();
+    const doc = {slug: mySlug, color: state.color, updated: Date.now(),
+      bodyId: state.body?.id || null, faceId: state.face?.id || null, voiceId: state.voice?.id || null};
+    F.forEach(k => doc[k] = val(k).slice(0, 400));
+    await db.doc("cards/" + uid).set(doc);
+    status("Saved.");
+    showShare(mySlug);
+  } catch (e) {
+    status(e?.code === "unsupported_type" ? e.message : "Couldn't save: " + (e?.message || "unknown error"));
+  } finally { btn.disabled = false; }
+});
+
+async function loadOwn(){
+  await capsReady; if (!db || !uid) return;
+  try {
+    const s = await db.doc("cards/" + uid).get();
+    if (s.exists && !location.hash.startsWith("#card-")) { const d = s.data(); mySlug = d.slug; fill(d); status("Loaded your saved card. Edit and save again any time."); showShare(d.slug); }
+  } catch {}
+}
+
+async function route(){
+  const m = location.hash.match(/^#card-([a-z0-9]{4,20})$/);
+  document.body.classList.toggle("view", !!m);
+  if (!m) { $("#viewMsg").textContent = ""; return; }
+  $("#viewMsg").textContent = "Loading card…";
+  const timer = setTimeout(() => $("#viewMsg").textContent = "This card is taking a while. Check you're signed in to Claude.", 10000);
+  await capsReady;
+  if (!db) { clearTimeout(timer); $("#viewMsg").textContent = "Sign in to Claude to view this card."; return; }
+  try {
+    const q = await db.collection("cards").where("slug", "==", m[1]).limit(1).get();
+    clearTimeout(timer);
+    if (!q.docs.length) { $("#viewMsg").textContent = "This card wasn't found. It may have been removed."; return; }
+    fill(q.docs[0].data());
+    $("#viewMsg").textContent = "Tap play to hear the introduction. Move your pointer over the hologram to tilt it.";
+  } catch { clearTimeout(timer); $("#viewMsg").textContent = "This card couldn't be loaded."; }
+}
+$("#makeOwn").addEventListener("click", e => {
+  e.preventDefault(); history.replaceState(null, "", location.pathname + location.search);
+  F.forEach(k => $("#"+k).value = ""); state.body = state.face = state.voice = null; audio.removeAttribute("src"); mySlug = null;
+  render(); route().then(loadOwn);
+});
+window.addEventListener("hashchange", route);
+
+setColor(COLORS[0][0]); render();
+route().then(loadOwn);
+}
+</script>
+</body>
